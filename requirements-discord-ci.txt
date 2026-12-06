@@ -1,0 +1,3 @@
+-r requirements-discord-integration.txt
+mypy==2.4.1
+ruff==0.17.6

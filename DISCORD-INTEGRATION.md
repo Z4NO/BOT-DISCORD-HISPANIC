@@ -36,6 +36,20 @@ python -m unittest -v test_discord_text
 
 Las pruebas usan HTTP simulado: no se conectan a Discord ni necesitan credenciales.
 
+## Comprobaciones automáticas
+
+El workflow `Discord CI` ejecuta formato, lint, tipos y las pruebas simuladas en Python
+3.11 y 3.13. No usa tokens de Discord, no despliega y solo tiene permiso de lectura
+sobre el repositorio. Se activa al subir cambios a `main` o a ramas `mamas/**`, y en
+pull requests dirigidas a `main` cuando el workflow esté disponible en la rama base.
+
+Para reproducirlo en local con `uv`:
+
+```bash
+uv run --no-project --python 3.13 --with-requirements requirements-discord-ci.txt \
+  python -m unittest discover -v -p 'test_discord_*.py'
+```
+
 ## Puente privado para un futuro conector
 
 `python -m discord_bridge` lee una petición JSON por stdin hasta EOF y devuelve un JSON
