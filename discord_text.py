@@ -70,6 +70,19 @@ class DiscordText:
     def close(self) -> None:
         self._client.close()
 
+    def describe_channel(self, channel_id: str) -> dict[str, str]:
+        self._check_channel(channel_id, self._read_channels | self._send_channels)
+        try:
+            result = self._request("GET", channel_id, messages=False)
+        except httpx.RequestError:
+            raise DiscordError("No se pudo consultar el canal") from None
+        if not isinstance(result, dict) or result.get("id") != channel_id:
+            raise DiscordError("Canal de Discord inesperado")
+        guild_id, name = result.get("guild_id"), result.get("name")
+        if not isinstance(guild_id, str) or not valid_id(guild_id) or not isinstance(name, str):
+            raise DiscordError("El canal no pertenece a un servidor accesible")
+        return {"id": channel_id, "server_id": guild_id, "name": name}
+
     def read_recent(
         self, channel_id: str, *, limit: int = DEFAULT_READ_MESSAGES
     ) -> tuple[UntrustedMessage, ...]:
@@ -146,9 +159,11 @@ class DiscordText:
         *,
         params: dict[str, int] | None = None,
         payload: dict[str, object] | None = None,
+        messages: bool = True,
     ) -> object:
+        resource = f"channels/{channel_id}/messages" if messages else f"channels/{channel_id}"
         response = self._client.request(
-            method, f"{API_ROOT}/channels/{channel_id}/messages", params=params, json=payload
+            method, f"{API_ROOT}/{resource}", params=params, json=payload
         )
         if response.status_code == httpx.codes.TOO_MANY_REQUESTS:
             raise RateLimited("Discord limitó la frecuencia; no se ha reintentado")

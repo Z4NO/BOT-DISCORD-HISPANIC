@@ -71,6 +71,16 @@ class DiscordTextTests(unittest.TestCase):
             self.client.read_recent("42")
         self.assertEqual(self.calls, [])
 
+    def test_channel_metadata_never_queries_other_channels(self) -> None:
+        self.response = httpx.Response(200, json={"id": "41", "guild_id": "5", "name": "general"})
+        self.assertEqual(
+            self.client.describe_channel("41"), {"id": "41", "server_id": "5", "name": "general"}
+        )
+        self.assertEqual(str(self.calls[0].url), "https://discord.com/api/v10/channels/41")
+        with self.assertRaises(PermissionError):
+            self.client.describe_channel("43")
+        self.assertEqual(len(self.calls), 1)
+
     def test_bad_text_nonce_and_read_limit_never_call_discord(self) -> None:
         for bad in ("", "   ", "😀" * 1001, "\ud800"):
             with self.subTest(text=repr(bad[:10])), self.assertRaises(ValueError):

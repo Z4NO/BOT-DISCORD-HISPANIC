@@ -36,6 +36,51 @@ python -m unittest -v test_discord_text
 
 Las pruebas usan HTTP simulado: no se conectan a Discord ni necesitan credenciales.
 
+## Puente privado para un futuro conector
+
+`python -m discord_bridge` lee una petición JSON por stdin hasta EOF y devuelve un JSON
+por stdout. No abre un puerto, no tiene encaminamiento genérico y no firma confirmaciones.
+Invócalo como subproceso local de confianza, con EOF y timeout, desde un entorno que no
+ejecute código no confiable con el mismo usuario del sistema. No lo expongas al modelo.
+
+| Acción | Parámetros | Resultado |
+| --- | --- | --- |
+| `channels` | Ninguno | IDs configurados para leer y enviar; no consulta Discord. |
+| `channel` | `channel_id` | Nombre e ID de servidor de un canal permitido. Nombre no confiable. |
+| `read` | `channel_id`, `limit` opcional (1–20) | Últimos mensajes, marcados como no confiables. |
+| `find` | `channel_id`, `query`, `limit` opcional | Búsqueda literal dentro de esa misma ventana reciente; no es una búsqueda completa. |
+| `send` | `channel_id`, `text`, `approval` | ID del mensaje cuando se confirma el envío exacto. |
+
+Configuración del proceso de confianza (nunca enviar estos valores al modelo):
+
+- `DISCORD_BOT_TOKEN`: token de la aplicación bot oficial.
+- `DISCORD_TEXT_READ_CHANNELS` y `DISCORD_TEXT_SEND_CHANNELS`: IDs separados por comas;
+  vacíos por defecto y separados por capacidad.
+- `DISCORD_BRIDGE_STATE_DIR`: ruta absoluta persistente y privada del usuario del bot
+  (por ejemplo, un subdirectorio propio con modo `0700`). SQLite guarda únicamente los
+  identificadores usados y su caducidad; no almacena mensajes ni secretos.
+- `DISCORD_BRIDGE_APPROVAL_KEY`: clave independiente de 32 bytes aleatorios, en hex
+  minúsculo. Solo el puente y el componente de confianza que comprueba la confirmación
+  humana pueden tener acceso a esta clave. No reutilizar el token de Discord.
+
+Para un envío, el futuro conector solo debe firmar después de comprobar la confirmación
+humana del canal y texto exactos. El objeto `approval` contiene `nonce` (12 bytes aleatorios
+en hex minúsculo), `expires_at` (segundos Unix, como máximo 120 s en el futuro) y `tag`
+(HMAC-SHA256 hex minúsculo). Los bytes firmados son el prefijo ASCII `discord-bridge/send/v1`
+seguido de un byte NUL y del array JSON compacto `[channel_id,text,nonce,expires_at]`
+con `ensure_ascii=True` y `separators=(",", ":")`. El puente comprueba la firma y consume
+el nonce en una transacción antes de contactar con Discord. No reautoriza un timeout:
+ante `delivery_unknown`, comprueba el canal antes de pedir otra confirmación.
+
+Ejemplo sin tráfico a Discord, una vez configurado el entorno local:
+
+```bash
+printf '%s' '{"action":"channels"}' | python -m discord_bridge
+```
+
+La respuesta de lectura se debe pasar por la extracción aislada de Mamás, no directamente
+al contexto del modelo. Esta capa no modifica ni conecta el repositorio de Mamás.
+
 ## Prototipo de voz de salida
 
 `discord_voice.py` es una prueba local separada del bot histórico. Solo permite un canal
@@ -50,7 +95,7 @@ por un mecanismo seguro local (`DISCORD_BOT_TOKEN`) y el ID del canal de pruebas
 
 ```bash
 uv run --no-project --with-requirements requirements-discord-integration.txt \
-  python -m unittest -v test_discord_text test_discord_voice
+  python -m unittest -v test_discord_text test_discord_voice test_discord_bridge
 # Solo en un servidor de pruebas, tras escuchar el WAV y confirmar el canal:
 uv run --no-project --with-requirements requirements-discord-integration.txt \
   python -m discord_voice ID_DEL_CANAL clip.wav --confirm
