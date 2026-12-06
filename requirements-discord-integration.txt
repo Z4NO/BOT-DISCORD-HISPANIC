@@ -1,0 +1,4 @@
+# Entorno separado del bot histórico. El extra voice instala dependencias de cifrado.
+discord.py[voice]==2.7.1
+davey==0.2.0
+httpx==0.28.1
